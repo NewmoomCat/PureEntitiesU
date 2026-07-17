@@ -1,0 +1,111 @@
+<?php
+
+/*  PureEntitiesX: Mob AI Plugin for PMMP
+    Copyright (C) 2017 RevivalPMMP
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <http://www.gnu.org/licenses/>. */
+
+namespace revivalpmmp\pureentities\entity\monster\walking;
+
+use pocketmine\block\Pumpkin;
+use pocketmine\entity\Creature;
+use pocketmine\Player;
+use revivalpmmp\pureentities\entity\monster\WalkingMonster;
+use pocketmine\entity\Entity;
+use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\item\Item;
+use pocketmine\item\enchantment\Enchantment;
+use revivalpmmp\pureentities\data\Data;
+use revivalpmmp\pureentities\utils\MobDamageCalculator;
+
+class Enderman extends WalkingMonster {
+    const NETWORK_ID = Data::ENDERMAN;
+
+    public $height = 2.875;
+    public $width = 1.094;
+    public $length = 0.5;
+    public $speed = 1.21;
+
+    public function getSpeed(): float {
+        return $this->speed;
+    }
+
+    public function initEntity() {
+        parent::initEntity();
+
+        $this->setDamage([0, 4, 7, 10]);
+    }
+
+    public function getName() {
+        return "Enderman";
+    }
+
+    /**
+     * Attacks player ...
+     *
+     * @param Entity $player
+     */
+    public function attackEntity(Entity $player) {
+        if ($this->attackDelay > 10 && $this->distanceSquared($player) < 1) {
+            $this->attackDelay = 0;
+            $ev = new EntityDamageByEntityEvent($this, $player, EntityDamageEvent::CAUSE_ENTITY_ATTACK,
+                MobDamageCalculator::calculateFinalDamage($player, $this->getDamage()));
+            $player->attack($ev->getFinalDamage(), $ev);
+
+            $this->checkTamedMobsAttack($player);
+        }
+    }
+
+    public function getDrops() {
+        $cause = $this->lastDamageCause;
+		$drops = [];
+		if ($cause instanceof EntityDamageByEntityEvent){
+			$damager = $cause->getDamager();
+			if ($damager instanceof Player){
+				$lootingL = $damager->getItemInHand()->getEnchantment(Enchantment::TYPE_WEAPON_LOOTING);
+				$drops = [Item::get(Item::ENDER_PEARL, 0, mt_rand(0, 2 + $lootingL))];
+
+				return $drops;
+			}
+		}
+
+		return [];
+    }
+
+    public function targetOption(Creature $creature, float $distance): bool {
+        // enderman don't attack alone. they only attack when looked at
+        return false;
+    }
+
+
+    public function getKillExperience(): int {
+        return 5;
+    }
+
+    /**
+     * This method is called from InteractionHelper when a player looks at this entity
+     *
+     * @param Player $player
+     */
+    public function playerLooksAt (Player $player) {
+        // if the player wears a pumpkin, the enderman doesn't attack the player
+        if (!$player->getInventory()->getHelmet() instanceof Pumpkin) {
+            $this->setBaseTarget($player);
+        }
+
+    }
+
+
+}
